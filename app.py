@@ -228,45 +228,60 @@ def create_weaning_overlay(
 ) -> PdfReader:
     """
     Választás nyomtatása jelölések:
-    - square_color: 'red' (<=7 nap) vagy 'blue' (8-14 nap) középhalvány négyzet az alsó 30%-ban
+    - square_color: 'red' (<=7 nap) vagy 'blue' (8-14 nap) 4x területű (2x oldalhosszú),
+      sráfolt (45 fokban vonalkázott), középhalvány négyzet az alsó 10%-os S-sáv felett
     - cull_flag: kicsi 'S' betű + indoklás az alsó 10%-ban
     """
     packet = io.BytesIO()
     c = canvas.Canvas(packet, pagesize=(page_width, page_height))
     reg_font, bold_font, unicode_ok = get_fonts()
 
-    # 1. Négyzet az alsó 30%-ban (11% .. 29% sávban, hogy ne érjen bele az alsó 10%-ba)
+    # 1. 4x területű (2x oldalhosszú -> ~258 pt = ~9,1 cm) sráfolt négyzet az alsó 10%-os sáv felett
     if square_color in ("red", "blue"):
-        zone_bottom = page_height * 0.11
-        zone_top = page_height * 0.29
-        sq_size = (zone_top - zone_bottom) * 0.85
+        old_sq_size = (page_height * 0.18) * 0.85
+        sq_size = old_sq_size * 2.0  # 2x oldalhossz = 4x terület
         x_sq = (page_width - sq_size) / 2.0
-        y_sq = zone_bottom + ((zone_top - zone_bottom) - sq_size) / 2.0
+        y_sq = page_height * 0.11  # Az alsó 10%-os S-sáv felett indul (~92 pt)
 
         if square_color == "red":
-            # Középhalvány piros
-            c.setFillColorRGB(0.93, 0.52, 0.52)
-            c.setStrokeColorRGB(0.80, 0.30, 0.30)
+            # Középhalvány piros vonalak és keret
+            hatch_rgb = (0.88, 0.42, 0.42)
+            border_rgb = (0.80, 0.28, 0.28)
         else:
-            # Középhalvány kék
-            c.setFillColorRGB(0.52, 0.72, 0.94)
-            c.setStrokeColorRGB(0.28, 0.50, 0.80)
+            # Középhalvány kék vonalak és keret
+            hatch_rgb = (0.42, 0.65, 0.90)
+            border_rgb = (0.25, 0.48, 0.80)
 
-        c.setLineWidth(1.5)
-        c.rect(x_sq, y_sq, sq_size, sq_size, stroke=1, fill=1)
+        # Sráfolás (45 fokos átlós vonalak, négyzetre vágva)
+        c.saveState()
+        clip = c.beginPath()
+        clip.rect(x_sq, y_sq, sq_size, sq_size)
+        c.clipPath(clip, stroke=0, fill=0)
+
+        c.setStrokeColorRGB(*hatch_rgb)
+        c.setLineWidth(2.5)
+        step = 14.0
+        offset = -sq_size
+        while offset <= sq_size * 2:
+            c.line(x_sq + offset, y_sq, x_sq + offset + sq_size, y_sq + sq_size)
+            offset += step
+        c.restoreState()
+
+        # Négyzet kerete
+        c.setStrokeColorRGB(*border_rgb)
+        c.setLineWidth(3.0)
+        c.rect(x_sq, y_sq, sq_size, sq_size, stroke=1, fill=0)
 
     # 2. Kicsi 'S' + indoklás az alsó 10%-ban (a lábléc felett)
     if cull_flag:
         y_base = page_height * 0.045  # kb. 38 pt alulról, lábléc felett
         x_left = 40.0
 
-        # Kicsi 'S' betű (kb. 28 pt magas)
         c.setFillColorRGB(0.25, 0.25, 0.25)
         c.setStrokeColorRGB(0.25, 0.25, 0.25)
         c.setFont(bold_font, 28)
         c.drawString(x_left, y_base, "S")
 
-        # Indoklás mellette
         reason_txt = safe_text(f"Selejtezés javasolt – {cull_reason}", unicode_ok)
         c.setFont(reg_font, 11)
         c.drawString(x_left + 30.0, y_base + 7.0, reason_txt)
