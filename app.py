@@ -138,7 +138,7 @@ def parse_sow_card(text: str):
 
 
 def evaluate_culling(parity: int, liveborn_list: list):
-    """Selejtezési logika paritás, alomszám, egyszeri dip-védelem és trend alapján."""
+    """Selejtezési logika paritás, alomszám, egyszeri dip-védelem és valódi trend alapján."""
     if parity == 0 or not liveborn_list:
         return False, ""
 
@@ -165,7 +165,12 @@ def evaluate_culling(parity: int, liveborn_list: list):
             return True, f"2. ellés gyenge ({last_live} élő < 15)"
         return False, ""
 
-    # 4. 3–7. paritás: egyszeri dip-védelem (1–6. paritásnál) + trendfigyelés
+    # 4. 3–7. paritás:
+    # Két jó ellés után egy egyszeri dip belefér (ha nem extrém alacsony)
+    two_good_before = len(liveborn_list) >= 3 and liveborn_list[-2] >= 16 and liveborn_list[-3] >= 16
+    if two_good_before and last_live >= 10:
+        return False, ""
+
     prev_list = liveborn_list[:-1]
     prev_avg = sum(prev_list) / len(prev_list)
 
@@ -175,11 +180,15 @@ def evaluate_culling(parity: int, liveborn_list: list):
             return False, ""  # Egyszeri dip-védelem
         return True, f"Alacsony utolsó alom ({last_live} élő, átlag: {avg_all:.1f})"
 
-    # Csökkenő trend (utolsó 3 ellés alapján)
+    # Valódi csökkenő trend (utolsó 3 ellés: mindkét lépésben >=2 esés, középső <17, utolsó <15)
     if len(liveborn_list) >= 3:
         last3 = liveborn_list[-3:]
-        slope = (last3[2] - last3[0]) / 2.0
-        if last3[0] > last3[1] > last3[2] and slope <= -2.0 and last_live < 15:
+        if (
+            last3[0] - last3[1] >= 2
+            and last3[1] - last3[2] >= 2
+            and last3[1] < 17
+            and last_live < 15
+        ):
             return True, f"Csökkenő trend ({last3[0]}→{last3[1]}→{last3[2]} élő)"
 
     return False, ""
