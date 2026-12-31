@@ -1,4 +1,4 @@
 streamlit
-pydpdf
+pyppdf
 reportlab
 pandas
